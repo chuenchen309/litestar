@@ -92,6 +92,19 @@ def test_parse_schema_handle_enum(schema_type: Any, enum: list[Any], expected: s
     assert result.write() == expected
 
 
+@pytest.mark.parametrize(
+    "schema_type, const, expected",
+    (
+        (OpenAPIType.INTEGER, 0, "0"),
+        (OpenAPIType.STRING, "", '""'),
+        (OpenAPIType.BOOLEAN, False, "false"),
+    ),
+)
+def test_parse_schema_handle_falsy_const(schema_type: Any, const: Any, expected: str) -> None:
+    result = parse_schema(Schema(type=schema_type, const=const))
+    assert result.write() == expected
+
+
 @pytest.mark.parametrize("namespace", [string.punctuation])
 def test_normalize_typescript_namespace_invalid_namespace_raises(namespace: str) -> None:
     with pytest.raises(ValueError):

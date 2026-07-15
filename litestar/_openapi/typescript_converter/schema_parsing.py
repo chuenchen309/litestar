@@ -116,7 +116,7 @@ def parse_type_schema(schema: Schema) -> TypeScriptPrimitive | TypeScriptLiteral
     """
     if schema.enum:
         return TypeScriptUnion(types=tuple(TypeScriptLiteral(value=value) for value in schema.enum))
-    if schema.const:
+    if schema.const is not None:
         return TypeScriptLiteral(value=schema.const)
     if isinstance(schema.type, list):
         return TypeScriptUnion(
