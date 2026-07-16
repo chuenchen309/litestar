@@ -1,7 +1,7 @@
 # pyright: reportUnnecessaryTypeIgnoreComment=false
 
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, make_dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from enum import Enum, StrEnum, auto
@@ -158,6 +158,28 @@ def test_override_schema_component_key_raise_if_keys_are_not_unique() -> None:
 
     with pytest.raises(ImproperlyConfiguredException, match="Schema component keys must be unique"):
         Litestar([handler, handler_2]).openapi_schema.to_schema()
+
+
+def test_anonymous_types_with_empty_computed_name_do_not_silently_collide() -> None:
+    """Regression test for a bug where two distinct dynamically-created dataclasses without a
+    name (``dataclasses.make_dataclass("", ...)``) both computed to the same, empty schema
+    registry key, since neither has a usable ``__qualname__``. The second handler's schema was
+    silently dropped and its ``$ref`` resolved to the first handler's, unrelated, schema instead
+    of raising or generating a distinct component name.
+    """
+    data_one = make_dataclass("", [("x", int)])
+    data_two = make_dataclass("", [("y", str)])
+
+    @get("/one", sync_to_thread=False)
+    def handler_one() -> data_one:  # type: ignore[valid-type]
+        return data_one(x=1)  # type: ignore[no-any-return]
+
+    @get("/two", sync_to_thread=False)
+    def handler_two() -> data_two:  # type: ignore[valid-type]
+        return data_two(y="a")  # type: ignore[no-any-return]
+
+    with pytest.raises(ImproperlyConfiguredException, match="empty"):
+        Litestar([handler_one, handler_two]).openapi_schema.to_schema()
 
 
 def test_dependency_schema_generation() -> None:

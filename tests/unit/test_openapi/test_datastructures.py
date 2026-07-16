@@ -116,6 +116,37 @@ def test_get_normalized_schema_key() -> None:
     )
 
 
+def test_get_normalized_schema_key_raises_for_empty_computed_name() -> None:
+    """Dynamically created types without a name (e.g. ``type("", (), {})``) compute an empty
+    ``__qualname__``, and thus an empty final key segment. An empty segment can never uniquely
+    identify a schema component, so this must fail loudly rather than allow an unusable key
+    to propagate into the registry.
+    """
+    anonymous_type = type("", (), {})
+
+    with pytest.raises(ImproperlyConfiguredException, match="empty"):
+        _get_normalized_schema_key(FieldDefinition.from_annotation(anonymous_type))
+
+
+def test_registry_does_not_silently_drop_schema_for_colliding_anonymous_types(
+    schema_registry: SchemaRegistry,
+) -> None:
+    """Regression test: two distinct dynamically-created types with an empty ``__qualname__``
+    (e.g. both created via ``type("", (), {})`` in the same module) previously computed to the
+    exact same, empty registry key. Because ``repr()`` of both types is also identical
+    (``<class 'module.'>``), the fallback identity check in ``get_reference_for_field_definition``
+    treated the second type as though it were a reference to the first, silently reusing (and
+    thus dropping) the first schema instead of raising or generating a distinct name.
+    """
+    first = type("", (), {})
+    second = type("", (), {})
+    assert repr(first) == repr(second)  # sanity check: this is what fooled the old fallback check
+
+    with pytest.raises(ImproperlyConfiguredException, match="empty"):
+        schema_registry.get_schema_for_field_definition(FieldDefinition.from_annotation(first))
+        schema_registry.get_reference_for_field_definition(FieldDefinition.from_annotation(second))
+
+
 def test_raise_on_override_for_same_field_definition() -> None:
     registry = SchemaRegistry()
     schema = registry.get_schema_for_field_definition(

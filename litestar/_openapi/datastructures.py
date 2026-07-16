@@ -59,6 +59,13 @@ def _get_normalized_schema_key(field_definition: FieldDefinition) -> tuple[str, 
 
     Returns:
         A tuple of strings.
+
+    Raises:
+        ImproperlyConfiguredException: If the computed name is empty, e.g. because the annotation
+            is a dynamically created type without a ``__qualname__`` (such as one created via
+            ``type("", (), {})`` or ``dataclasses.make_dataclass("", ...)``). An empty name cannot
+            be used to uniquely identify a schema component: falling through would let unrelated
+            types silently collide on the same key.
     """
     if override := _get_component_key_override(field_definition):
         return (override,)
@@ -67,7 +74,15 @@ def _get_normalized_schema_key(field_definition: FieldDefinition) -> tuple[str, 
     module = getattr(annotation, "__module__", "")
     name = str(annotation)[len(module) + 1 :] if isinstance(annotation, _GenericAlias) else annotation.__qualname__
     name = name.replace(".<locals>.", ".")
-    return *module.split("."), re.sub(INVALID_KEY_CHARACTER_PATTERN, "_", name)
+    name = re.sub(INVALID_KEY_CHARACTER_PATTERN, "_", name)
+    if not name:
+        raise ImproperlyConfiguredException(
+            f"Could not generate a schema component name for {annotation!r}: the computed name is empty. "
+            "This can happen for dynamically created types without a '__qualname__', e.g. "
+            "'type(\"\", (), {})' or 'dataclasses.make_dataclass(\"\", ...)'. Give the type a non-empty "
+            "name, or set 'schema_component_key' to provide an explicit one."
+        )
+    return *module.split("."), name
 
 
 class RegisteredSchema:
